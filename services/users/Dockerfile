@@ -10,14 +10,20 @@ RUN pip install uv
 
 WORKDIR /app
 
+# Копирование shared библиотеки (нужно установить первой)
+COPY shared ./shared
+
+# Установка shared как локального пакета
+RUN uv pip install --system -e ./shared
+
 # Копирование pyproject.toml для установки зависимостей
-COPY pyproject.toml ./
+COPY services/users/pyproject.toml ./pyproject.toml
 
 # Установка зависимостей из pyproject.toml
 RUN uv pip install --system -r pyproject.toml
 
 # Копирование кода приложения
-COPY app ./app
+COPY services/users/app ./app
 
 # Переменные окружения
 ENV PYTHONUNBUFFERED=1

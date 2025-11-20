@@ -74,8 +74,8 @@ services:
   # Users Service
   users-service:
     build:
-      context: ../services/users
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: services/users/Dockerfile
     container_name: accounting-users-service
     ports:
       - "8001:8000"
