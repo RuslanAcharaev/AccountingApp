@@ -14,7 +14,7 @@ class AppSettings(BaseSettings):
 
     # Database
     database_url: str = (
-        "postgresql://accounting_user:accounting_pass@localhost:5432/accounting_db"
+        "postgresql://accounting_user:accounting_pass@postgres:5432/accounting_db"
     )
 
     # Redis

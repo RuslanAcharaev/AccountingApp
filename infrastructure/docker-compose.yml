@@ -85,6 +85,8 @@ services:
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9094
       - SERVICE_NAME=users-service
       - SERVICE_PORT=8000
+    volumes:
+      - ../services/users/migrations:/app/migrations
     depends_on:
       postgres:
         condition: service_healthy

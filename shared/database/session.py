@@ -11,7 +11,7 @@ class DatabaseSettings(BaseSettings):
     """Настройки подключения к БД"""
 
     database_url: str = (
-        "postgresql://accounting_user:accounting_pass@localhost:5432/accounting_db"
+        "postgresql://accounting_user:accounting_pass@postgres:5432/accounting_db"
     )
 
     class Config:

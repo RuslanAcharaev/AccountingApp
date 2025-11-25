@@ -4,10 +4,13 @@ Users Service - управление пользователями и аутен�
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.api.v1 import auth, companies, users
 from shared.utils.config import get_settings
+from shared.utils.exceptions import AccountingAppException
 from shared.utils.logger import get_logger, setup_logging
 
 # Настройка логирования
@@ -35,6 +38,32 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# Подключаем роуты
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(companies.router)
+
+
+# Обработчики исключений
+@app.exception_handler(AccountingAppException)
+async def accounting_app_exception_handler(
+    request: Request, exc: AccountingAppException
+):
+    """Обработчик для кастомных исключений"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": exc.message, "details": exc.details},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Обработчик для ошибок валидации Pydantic"""
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"error": "Validation error", "details": exc.errors()},
+    )
 
 
 @app.get("/health")

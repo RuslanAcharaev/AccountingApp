@@ -25,9 +25,12 @@ RUN uv pip install --system -r pyproject.toml
 # Копирование кода приложения
 COPY services/users/app ./app
 
+COPY services/users/alembic.ini ./alembic.ini
+COPY services/users/migrations ./migrations
+
 # Переменные окружения
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONPATH=/app
 
 # Запуск приложения
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
