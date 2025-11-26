@@ -24,6 +24,7 @@ packages = ["."]
 members = [
     "shared",
     "services/users",
+    "services/accounting",
 ]
 
 [tool.uv.sources]

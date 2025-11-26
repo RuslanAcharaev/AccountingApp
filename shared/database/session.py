@@ -1,5 +1,6 @@
 """Управление сессиями базы данных"""
 
+import os
 from typing import Generator
 
 from pydantic_settings import BaseSettings
@@ -10,9 +11,9 @@ from sqlalchemy.orm import Session, sessionmaker
 class DatabaseSettings(BaseSettings):
     """Настройки подключения к БД"""
 
-    database_url: str = (
-        "postgresql://accounting_user:accounting_pass@postgres:5432/accounting_db"
-    )
+    database_url: str = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise ValueError("DATABASE_URL environment variable is required")
 
     class Config:
         env_prefix = "DATABASE_"

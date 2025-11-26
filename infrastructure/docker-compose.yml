@@ -6,14 +6,14 @@ services:
     environment:
       POSTGRES_USER: accounting_user
       POSTGRES_PASSWORD: accounting_pass
-      POSTGRES_DB: accounting_db
+      POSTGRES_DB: default_db
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-scripts:/docker-entrypoint-initdb.d
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U accounting_user -d accounting_db"]
+      test: ["CMD-SHELL", "pg_isready -U accounting_user -d default_db"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -80,13 +80,46 @@ services:
     ports:
       - "8001:8000"
     environment:
-      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/accounting_db
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/users_db
       - REDIS_URL=redis://redis:6379/0
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9094
       - SERVICE_NAME=users-service
       - SERVICE_PORT=8000
     volumes:
       - ../services/users/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Accounting Service
+  accounting-service:
+    build:
+      context: ..
+      dockerfile: services/accounting/Dockerfile
+    container_name: accounting-accounting-service
+    ports:
+      - "8002:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/accounting_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=accounting-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/accounting/migrations:/app/migrations
     depends_on:
       postgres:
         condition: service_healthy
