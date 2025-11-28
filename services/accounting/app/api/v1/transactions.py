@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.clients.users_client import UsersClient
 from app.schemas.accounting import TransactionCreate, TransactionResponse
 from app.services.transaction_service import TransactionService
 from shared.database.session import get_db
@@ -15,9 +16,16 @@ from shared.utils.exceptions import NotFoundError, ValidationError
 router = APIRouter(prefix="/api/v1/transactions", tags=["transactions"])
 
 
-def get_transaction_service(db: Session = Depends(get_db)) -> TransactionService:
+def get_users_client() -> UsersClient:
+    """Dependency для получения UsersClient"""
+    return UsersClient()
+
+
+def get_transaction_service(
+    db: Session = Depends(get_db), users_client: UsersClient = Depends(get_users_client)
+) -> TransactionService:
     """Dependency для получения TransactionService"""
-    return TransactionService(db)
+    return TransactionService(db, users_client)
 
 
 @router.post(

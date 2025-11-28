@@ -7,6 +7,9 @@ from shared.utils.exceptions import (
     NotFoundError,
     ValidationError,
 )
+from shared.utils.http_client import HTTPClient, ServiceUnavailableException
+from shared.utils.kafka_consumer import EventConsumer
+from shared.utils.kafka_producer import EventProducer, get_producer, send_event
 from shared.utils.logger import get_logger, setup_logging
 
 __all__ = [
@@ -17,4 +20,10 @@ __all__ = [
     "NotFoundError",
     "ValidationError",
     "DatabaseError",
+    "HTTPClient",
+    "ServiceUnavailableException",
+    "EventProducer",
+    "EventConsumer",
+    "get_producer",
+    "send_event",
 ]

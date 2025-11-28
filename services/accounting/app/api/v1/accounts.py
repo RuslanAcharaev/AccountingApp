@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.clients.users_client import UsersClient
 from app.schemas.accounting import AccountCreate, AccountResponse, AccountUpdate
 from app.services.account_service import AccountService
 from shared.database.session import get_db
@@ -15,9 +16,16 @@ from shared.utils.exceptions import NotFoundError, ValidationError
 router = APIRouter(prefix="/api/v1/accounts", tags=["accounts"])
 
 
-def get_account_service(db: Session = Depends(get_db)) -> AccountService:
+def get_users_client() -> UsersClient:
+    """Dependency для получения UsersClient"""
+    return UsersClient()
+
+
+def get_account_service(
+    db: Session = Depends(get_db), users_client: UsersClient = Depends(get_users_client)
+) -> AccountService:
     """Dependency для получения AccountService"""
-    return AccountService(db)
+    return AccountService(db, users_client)
 
 
 @router.post("", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)

@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import accounts, transactions
+from app.consumers.company_consumer import CompanyConsumer
 from shared.utils.config import get_settings
 from shared.utils.exceptions import AccountingAppException
 from shared.utils.logger import get_logger, setup_logging
@@ -20,16 +21,39 @@ logger = get_logger(__name__)
 # Получение настроек
 settings = get_settings()
 
+# Глобальный consumer (будет инициализирован в lifespan)
+company_consumer: CompanyConsumer | None = None
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Управление жизненным циклом приложения"""
+    global company_consumer
+
     # Startup
     logger.info(f"Starting {settings.app_name} - Accounting Service")
     logger.info(f"Database URL: {settings.database_url[:20]}...")
+
+    # Запускаем Kafka consumer для событий o компаниях
+    try:
+        company_consumer = CompanyConsumer()
+        company_consumer.start()
+        logger.info("Company events consumer started")
+    except Exception as e:
+        logger.error(f"Failed to start company consumer: {e}", exc_info=True)
+
     yield
+
     # Shutdown
     logger.info("Shutting down Accounting Service")
+
+    # Останавливаем Kafka consumer
+    if company_consumer:
+        try:
+            company_consumer.stop()
+            logger.info("Company events consumer stopped")
+        except Exception as e:
+            logger.error(f"Error stopping company consumer: {e}", exc_info=True)
 
 
 app = FastAPI(

@@ -6,7 +6,16 @@ from sqlalchemy.orm import Session
 
 from app.repositories.company_repository import CompanyRepository
 from app.schemas.user import CompanyCreate, CompanyUpdate
+from shared.models.events import (
+    CompanyCreatedEvent,
+    CompanyDeletedEvent,
+    CompanyUpdatedEvent,
+)
 from shared.utils.exceptions import ValidationError
+from shared.utils.kafka_producer import send_event
+from shared.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class CompanyService:
@@ -33,6 +42,17 @@ class CompanyService:
             director_name=company_data.director_name,
             legal_address=company_data.legal_address,
         )
+
+        # Отправляем событие o создании компании
+        event = CompanyCreatedEvent(
+            company_id=company.id,
+            name=company.name,
+            inn=company.inn,
+            tax_system=company.tax_system,
+            source_service="users-service",
+        )
+        send_event(event, topic="companies", key=str(company.id))
+        logger.info(f"Sent company.created event for company {company.id}")
 
         return {
             "id": company.id,
@@ -79,6 +99,18 @@ class CompanyService:
 
         company = self.repository.update(company_id, **update_data)
 
+        # Отправляем событие o6 обновлении компании
+        event = CompanyUpdatedEvent(
+            company_id=company.id,
+            name=update_data.get("name"),
+            inn=update_data.get("inn"),
+            tax_system=update_data.get("tax_system"),
+            is_active=update_data.get("is_active"),
+            source_service="users-service",
+        )
+        send_event(event, topic="companies", key=str(company.id))
+        logger.info(f"Sent company.updated event for company {company.id}")
+
         return {
             "id": company.id,
             "name": company.name,
@@ -92,7 +124,25 @@ class CompanyService:
 
     def delete_company(self, company_id: UUID) -> bool:
         """Удалить компанию"""
-        return self.repository.delete(company_id)
+        # Получаем компанию перед удалением для события
+        company = self.repository.get_by_id(company_id)
+        if not company:
+            from shared.utils.exceptions import NotFoundError
+
+            raise NotFoundError("Company", str(company_id))
+
+        result = self.repository.delete(company_id)
+
+        # Отправляем событие o6 удалении компании
+        if result:
+            event = CompanyDeletedEvent(
+                company_id=company_id,
+                source_service="users-service",
+            )
+            send_event(event, topic="companies", key=str(company_id))
+            logger.info(f"Sent company.deleted event for company {company_id}")
+
+        return result
 
     def get_all_companies(self, skip: int = 0, limit: int = 100) -> list[dict]:
         """Получить все компании"""

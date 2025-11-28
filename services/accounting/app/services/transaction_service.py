@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.clients.users_client import UsersClient
 from app.repositories.account_repository import AccountRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.accounting import TransactionCreate
@@ -15,12 +16,26 @@ from shared.utils.exceptions import NotFoundError, ValidationError
 class TransactionService:
     """Сервис для бизнес-логики работы c проводками"""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, users_client: UsersClient | None = None):
         self.transaction_repo = TransactionRepository(db)
         self.account_repo = AccountRepository(db)
+        self.users_client = users_client or UsersClient()
 
     def create_transaction(self, transaction_data: TransactionCreate) -> dict:
         """Создать новую проводку"""
+        # Валидируем существование компании через HTTP клиент
+        try:
+            self.users_client.validate_company(transaction_data.company_id)
+        except Exception as e:
+            # Если это уже ValidationError или NotFoundError, пробрасываем дальше
+            if isinstance(e, (ValidationError, NotFoundError)):
+                raise
+            # Иначе оборачиваем в ValidationError
+            raise ValidationError(
+                f"Failed to validate company: {e!s}",
+                field="company_id",
+            ) from e
+
         # Проверяем, что счета существуют и принадлежат той же компании
         debit_account = self.account_repo.get_by_id(transaction_data.debit_account_id)
         if not debit_account:

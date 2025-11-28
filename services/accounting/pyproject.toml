@@ -13,6 +13,7 @@ dependencies = [
     "redis>=5.0.0",
     "python-multipart>=0.0.6",
     "alembic>=1.17.2",
+    "httpx>=0.25.0",
     "shared",  # Общая библиотека
 ]
 

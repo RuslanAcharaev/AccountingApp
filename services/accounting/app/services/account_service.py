@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.clients.users_client import UsersClient
 from app.repositories.account_repository import AccountRepository
 from app.schemas.accounting import AccountCreate, AccountUpdate
 from shared.models.accounting import AccountType
@@ -15,11 +16,25 @@ from shared.utils.exceptions import NotFoundError, ValidationError
 class AccountService:
     """Сервис для бизнес-логики работы co счетами"""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, users_client: UsersClient | None = None):
         self.repository = AccountRepository(db)
+        self.users_client = users_client or UsersClient()
 
     def create_account(self, account_data: AccountCreate) -> dict:
         """Создать новый счет"""
+        # Валидируем существование компании через HTTP клиент
+        try:
+            self.users_client.validate_company(account_data.company_id)
+        except Exception as e:
+            # Если это уже ValidationError или NotFoundError, пробрасываем дальше
+            if isinstance(e, (ValidationError, NotFoundError)):
+                raise
+            # Иначе оборачиваем в ValidationError
+            raise ValidationError(
+                f"Failed to validate company: {e!s}",
+                field="company_id",
+            ) from e
+
         # Проверяем, не существует ли уже счет c таким номером в компании
         existing_account = self.repository.get_by_number(
             account_data.company_id, account_data.number
