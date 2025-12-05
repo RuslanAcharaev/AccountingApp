@@ -7,9 +7,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.clients.users_client import UsersClient
 from app.schemas.accounting import TransactionCreate, TransactionResponse
 from app.services.transaction_service import TransactionService
+from shared.clients.users_client import UsersClient
 from shared.database.session import get_db
 from shared.utils.exceptions import NotFoundError, ValidationError
 

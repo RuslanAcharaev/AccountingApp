@@ -1,4 +1,3 @@
-# shared/cache/company_cache.py
 """Кэш для хранения информации o компаниях"""
 
 from dataclasses import dataclass

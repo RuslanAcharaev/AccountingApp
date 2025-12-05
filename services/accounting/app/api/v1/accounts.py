@@ -6,9 +6,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from app.clients.users_client import UsersClient
 from app.schemas.accounting import AccountCreate, AccountResponse, AccountUpdate
 from app.services.account_service import AccountService
+from shared.clients.users_client import UsersClient
 from shared.database.session import get_db
 from shared.models.accounting import AccountType
 from shared.utils.exceptions import NotFoundError, ValidationError

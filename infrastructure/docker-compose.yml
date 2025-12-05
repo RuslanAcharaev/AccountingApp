@@ -137,10 +137,155 @@ services:
       - accounting-network
     restart: unless-stopped
 
+  # Documents Service
+  documents-service:
+    build:
+      context: ..
+      dockerfile: services/documents/Dockerfile
+    container_name: accounting-documents-service
+    ports:
+      - "8003:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/documents_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=documents-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/documents/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Reports Service
+  reports-service:
+    build:
+      context: ..
+      dockerfile: services/reports/Dockerfile
+    container_name: accounting-reports-service
+    ports:
+      - "8004:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/reports_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=reports-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/reports/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Payments Service
+  payments-service:
+    build:
+      context: ..
+      dockerfile: services/payments/Dockerfile
+    container_name: accounting-payments-service
+    ports:
+      - "8005:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/payments_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=payments-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/payments/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Loki для сбора логов
+  loki:
+    image: grafana/loki:2.9.2
+    container_name: accounting-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Grafana для визуализации
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: accounting-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin  # Поменяйте на свой
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - accounting-network
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  # Promtail для сбора логов
+  promtail:
+    image: grafana/promtail:2.9.2
+    container_name: accounting-promtail
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./promtail/promtail-config.yaml:/etc/promtail/config.yaml
+    command: -config.file=/etc/promtail/config.yaml
+    networks:
+      - accounting-network
+    depends_on:
+      - loki
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   kafka_data:
+  grafana-data:
 
 networks:
   accounting-network:

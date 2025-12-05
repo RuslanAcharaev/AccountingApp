@@ -6,9 +6,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.clients.users_client import UsersClient
 from app.repositories.account_repository import AccountRepository
 from app.schemas.accounting import AccountCreate, AccountUpdate
+from shared.clients.users_client import UsersClient
 from shared.models.accounting import AccountType
 from shared.utils.exceptions import NotFoundError, ValidationError
 

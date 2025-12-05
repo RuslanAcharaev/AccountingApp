@@ -6,10 +6,10 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.clients.users_client import UsersClient
 from app.repositories.account_repository import AccountRepository
 from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.accounting import TransactionCreate
+from shared.clients.users_client import UsersClient
 from shared.utils.exceptions import NotFoundError, ValidationError
 
 
@@ -168,6 +168,7 @@ class TransactionService:
         return [
             {
                 "id": transaction.id,
+                "company_id": company_id,
                 "transaction_date": transaction.transaction_date,
                 "debit_account_id": transaction.debit_account_id,
                 "credit_account_id": transaction.credit_account_id,
@@ -189,6 +190,7 @@ class TransactionService:
         return [
             {
                 "id": transaction.id,
+                "company_id": transaction.company_id,
                 "transaction_date": transaction.transaction_date,
                 "debit_account_id": transaction.debit_account_id,
                 "credit_account_id": transaction.credit_account_id,

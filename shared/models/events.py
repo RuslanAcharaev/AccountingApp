@@ -2,7 +2,9 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum
+from typing import ClassVar, Optional
 from uuid import UUID
 
 from pydantic import Field
@@ -17,6 +19,14 @@ class EventType(str, Enum):
     COMPANY_CREATED = "company.created"
     COMPANY_UPDATED = "company.updated"
     COMPANY_DELETED = "company.deleted"
+
+    # Payment events
+    PAYMENT_CREATED = "payment.created"
+    PAYMENT_COMPLETED = "payment.completed"
+    PAYMENT_CANCELLED = "payment.cancelled"
+
+    # Transaction events
+    TRANSACTION_CREATED = "transaction.created"
 
     # События пользователей
     USER_CREATED = "user.created"
@@ -35,6 +45,10 @@ class BaseEvent(BaseModel):
         default_factory=lambda: datetime.now(), description="Время события"
     )
     source_service: str = Field(..., description="Сервис-источник события")
+
+    model_config: ClassVar[dict] = {
+        "use_enum_values": True,
+    }
 
 
 class CompanyCreatedEvent(BaseEvent):
@@ -69,6 +83,40 @@ class CompanyDeletedEvent(BaseEvent):
         default=EventType.COMPANY_DELETED, description="Тип события"
     )
     company_id: UUID = Field(..., description="ID компании")
+
+
+class PaymentCompletedEvent(BaseEvent):
+    """Событие: платёж проведён"""
+
+    event_type: EventType = EventType.PAYMENT_COMPLETED
+
+    # Данные платежа
+    payment_id: UUID
+    company_id: UUID
+    payment_type: str  # "incoming" / "outgoing"
+    payment_method: str  # "bank_transfer" / "cash"
+    amount: Decimal
+    currency: str
+    payment_date: str  # ISO format
+    description: Optional[str] = None
+    counterparty_id: Optional[UUID] = None
+    counterparty_name: Optional[str] = None
+    document_id: Optional[UUID] = None
+
+
+class TransactionCreatedEvent(BaseEvent):
+    """Событие: проводка создана"""
+
+    event_type: EventType = EventType.TRANSACTION_CREATED
+
+    transaction_id: UUID
+    company_id: UUID
+    debit_account_id: UUID
+    credit_account_id: UUID
+    amount: Decimal
+    description: str
+    source_type: str  # "payment", "document", "manual"
+    source_id: Optional[UUID] = None  # ID платежа/документа
 
 
 class UserCreatedEvent(BaseEvent):

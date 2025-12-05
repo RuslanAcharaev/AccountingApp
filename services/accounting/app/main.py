@@ -13,6 +13,7 @@ from app.consumers.company_consumer import CompanyConsumer
 from shared.utils.config import get_settings
 from shared.utils.exceptions import AccountingAppException
 from shared.utils.logger import get_logger, setup_logging
+from shared.utils.redis_client import get_redis
 
 # Настройка логирования
 setup_logging()
@@ -101,9 +102,40 @@ async def health_check():
 @app.get("/ready")
 async def readiness_check():
     """Readiness check endpoint для Kubernetes"""
-    # TODO: Проверка подключения к БД, Redis и т.д.
+    checks = {
+        "database": False,
+        "redis": False,
+    }
+
+    # Проверяем БД
+    try:
+        from sqlalchemy import text
+
+        from shared.database.session import SessionLocal
+
+        with SessionLocal() as session:
+            session.execute(text("SELECT 1"))
+            checks["database"] = True
+    except Exception as e:
+        logger.warning(f"Database check failed: {e}")
+
+    # Проверяем Redis
+    try:
+        redis = get_redis()
+        checks["redis"] = redis.ping()
+    except Exception as e:
+        logger.warning(f"Redis check failed: {e}")
+
+    # Если критичные компоненты недоступны — возвращаем 503
+    if not checks["database"]:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "unhealthy", "checks": checks},
+        )
+
     return JSONResponse(
-        status_code=200, content={"status": "ready", "service": "accounting-service"}
+        status_code=200,
+        content={"status": "ready", "checks": checks, "service": "accounting-service"},
     )
 
 
