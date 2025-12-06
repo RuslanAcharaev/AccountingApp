@@ -6,7 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.models.payment import PaymentMethod, PaymentStatus, PaymentType
+from app.models.payment import Payment, PaymentMethod, PaymentStatus, PaymentType
 from app.repositories.payment_repository import PaymentRepository
 from app.schemas.payment import (
     PaymentCreate,
@@ -14,10 +14,14 @@ from app.schemas.payment import (
     PaymentUpdate,
 )
 from shared.clients.users_client import UsersClient
+from shared.models.events import PaymentCompletedEvent
 from shared.utils.exceptions import NotFoundError, ValidationError
+from shared.utils.kafka_producer import send_event
 from shared.utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+PAYMENTS_TOPIC = "payments"
 
 
 class PaymentService:
@@ -193,9 +197,7 @@ class PaymentService:
                 PaymentStatus.FAILED,
                 PaymentStatus.CANCELLED,
             ],
-            PaymentStatus.COMPLETED: [
-                PaymentStatus.CANCELLED,  # Возврат
-            ],
+            PaymentStatus.COMPLETED: [],
             PaymentStatus.FAILED: [
                 PaymentStatus.PENDING,  # Повторная попытка
                 PaymentStatus.CANCELLED,
@@ -218,7 +220,50 @@ class PaymentService:
             f"{current_status.value} -> {new_status.value}"
         )
 
+        # Если платёж проведён — отправляем событие в Kafka
+        if new_status == PaymentStatus.COMPLETED:
+            self._publish_payment_completed(updated)
+
         return PaymentResponse.model_validate(updated)
+
+    def _publish_payment_completed(self, payment: Payment) -> None:
+        """Отправить событие o проведённом платеже"""
+        try:
+            event = PaymentCompletedEvent(
+                payment_id=payment.id,
+                company_id=payment.company_id,
+                payment_type=payment.payment_type.value,
+                payment_method=payment.payment_method.value,
+                amount=payment.amount,
+                currency=payment.currency,
+                payment_date=payment.payment_date.isoformat(),
+                description=payment.description,
+                counterparty_id=payment.counterparty_id,
+                counterparty_name=payment.counterparty_name,
+                document_id=payment.document_id,
+                source_service="payments-service",
+            )
+
+            success = send_event(
+                event=event,
+                topic=PAYMENTS_TOPIC,
+                key=str(payment.company_id),
+            )
+
+            if success:
+                logger.info(
+                    f"Published PaymentCompleted event for payment {payment.id}"
+                )
+            else:
+                logger.error(
+                    f"Failed to publish PaymentCompleted event for payment {payment.id}"
+                )
+
+        except Exception as e:
+            logger.error(
+                f"Error publishing payment event: {e}. Payment input data: {payment}",
+                exc_info=True,
+            )
 
     def complete_payment(self, payment_id: UUID) -> PaymentResponse:
         """Провести платёж"""
@@ -282,3 +327,13 @@ class PaymentService:
             company_id=company_id,
             payment_type=payment_type,
         )
+
+    def set_transaction_id(
+        self,
+        payment_id: UUID,
+        transaction_id: UUID,
+    ) -> PaymentResponse:
+        """Установить ID проводки для платежа (вызывается из consumer)"""
+        payment = self.repository.set_transaction(payment_id, transaction_id)
+        logger.info(f"Payment {payment_id} linked to transaction {transaction_id}")
+        return PaymentResponse.model_validate(payment)

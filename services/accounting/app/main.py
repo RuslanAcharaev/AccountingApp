@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1 import accounts, transactions
 from app.consumers.company_consumer import CompanyConsumer
+from app.consumers.payment_consumer import PaymentConsumer
 from shared.utils.config import get_settings
 from shared.utils.exceptions import AccountingAppException
 from shared.utils.logger import get_logger, setup_logging
@@ -24,24 +25,32 @@ settings = get_settings()
 
 # Глобальный consumer (будет инициализирован в lifespan)
 company_consumer: CompanyConsumer | None = None
+payment_consumer: PaymentConsumer | None = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Управление жизненным циклом приложения"""
     global company_consumer
+    global payment_consumer
 
     # Startup
     logger.info(f"Starting {settings.app_name} - Accounting Service")
     logger.info(f"Database URL: {settings.database_url[:20]}...")
 
-    # Запускаем Kafka consumer для событий o компаниях
     try:
         company_consumer = CompanyConsumer()
         company_consumer.start()
         logger.info("Company events consumer started")
     except Exception as e:
         logger.error(f"Failed to start company consumer: {e}", exc_info=True)
+
+    try:
+        payment_consumer = PaymentConsumer()
+        payment_consumer.start()
+        logger.info("Payment events consumer started")
+    except Exception as e:
+        logger.error(f"Failed to start payment consumer: {e}", exc_info=True)
 
     yield
 
@@ -55,6 +64,13 @@ async def lifespan(app: FastAPI):
             logger.info("Company events consumer stopped")
         except Exception as e:
             logger.error(f"Error stopping company consumer: {e}", exc_info=True)
+
+    if payment_consumer:
+        try:
+            payment_consumer.stop()
+            logger.info("Payment events consumer stopped")
+        except Exception as e:
+            logger.error(f"Error stopping payment consumer: {e}", exc_info=True)
 
 
 app = FastAPI(
@@ -105,6 +121,7 @@ async def readiness_check():
     checks = {
         "database": False,
         "redis": False,
+        "consumers": False,
     }
 
     # Проверяем БД
@@ -125,6 +142,11 @@ async def readiness_check():
         checks["redis"] = redis.ping()
     except Exception as e:
         logger.warning(f"Redis check failed: {e}")
+
+    # Проверяем consumers
+    checks["consumers"] = company_consumer is not None and payment_consumer is not None
+    if not checks["consumers"]:
+        logger.warning("Consumers are not running")
 
     # Если критичные компоненты недоступны — возвращаем 503
     if not checks["database"]:

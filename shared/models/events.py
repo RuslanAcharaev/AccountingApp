@@ -88,16 +88,18 @@ class CompanyDeletedEvent(BaseEvent):
 class PaymentCompletedEvent(BaseEvent):
     """Событие: платёж проведён"""
 
-    event_type: EventType = EventType.PAYMENT_COMPLETED
+    event_type: EventType = Field(
+        default=EventType.PAYMENT_COMPLETED, description="Тип события"
+    )
 
     # Данные платежа
     payment_id: UUID
     company_id: UUID
-    payment_type: str  # "incoming" / "outgoing"
-    payment_method: str  # "bank_transfer" / "cash"
+    payment_type: str
+    payment_method: str
     amount: Decimal
     currency: str
-    payment_date: str  # ISO format
+    payment_date: str
     description: Optional[str] = None
     counterparty_id: Optional[UUID] = None
     counterparty_name: Optional[str] = None
@@ -115,8 +117,8 @@ class TransactionCreatedEvent(BaseEvent):
     credit_account_id: UUID
     amount: Decimal
     description: str
-    source_type: str  # "payment", "document", "manual"
-    source_id: Optional[UUID] = None  # ID платежа/документа
+    source_type: str
+    source_id: Optional[UUID] = None
 
 
 class UserCreatedEvent(BaseEvent):

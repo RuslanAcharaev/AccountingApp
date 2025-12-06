@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import payments
+from app.consumers.transaction_consumer import TransactionConsumer
 from shared.utils.config import get_settings
 from shared.utils.exceptions import AccountingAppException
 from shared.utils.logger import get_logger, setup_logging
@@ -21,19 +22,37 @@ logger = get_logger(__name__)
 # Получение настроек
 settings = get_settings()
 
+# Глобальный consumer (будет инициализирован в lifespan)
+transaction_consumer: TransactionConsumer | None = None
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Управление жизненным циклом приложения"""
+    global transaction_consumer
 
     # Startup
     logger.info(f"Starting {settings.app_name} - Payments Service")
     logger.info(f"Database URL: {settings.database_url[:20]}...")
 
+    try:
+        transaction_consumer = TransactionConsumer()
+        transaction_consumer.start()
+        logger.info("Transaction events consumer started")
+    except Exception as e:
+        logger.error(f"Failed to start transaction consumer: {e}", exc_info=True)
+
     yield
 
     # Shutdown
     logger.info("Shutting down Payments Service...")
+
+    if transaction_consumer:
+        try:
+            transaction_consumer.stop()
+            logger.info("Transaction events consumer stopped")
+        except Exception as e:
+            logger.error(f"Error stopping transaction consumer: {e}", exc_info=True)
 
 
 app = FastAPI(

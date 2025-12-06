@@ -1,8 +1,11 @@
 """Consumer для обработки событий o компаниях"""
 
 import threading
+from uuid import UUID
 
 from shared.cache.company_cache import CompanyCache, get_company_cache
+from shared.database.session import SessionLocal
+from shared.models.chart_of_accounts import get_default_accounts
 from shared.models.events import (
     CompanyCreatedEvent,
     CompanyDeletedEvent,
@@ -68,8 +71,79 @@ class CompanyConsumer:
             )
             logger.info(f"Company created: {event.company_id}, name={event.name}")
 
+            if isinstance(event.company_id, UUID):
+                company_id = event.company_id
+            else:
+                company_id = UUID(event.company_id)
+
+            # Создаём план счетов
+            with SessionLocal() as db:
+                created_count = self._create_chart_of_accounts(
+                    db=db,
+                    company_id=company_id,
+                )
+
+            logger.info(
+                f"Created {created_count} accounts for company {event.company_id}"
+            )
+
         except Exception as e:
             logger.error(f"Error processing company.created event: {e}", exc_info=True)
+
+    def _create_chart_of_accounts(
+        self,
+        db,
+        company_id: UUID,
+    ) -> int:
+        """Создать базовый план счетов для компании"""
+        from app.repositories.account_repository import AccountRepository
+
+        repo = AccountRepository(db)
+        account_templates = get_default_accounts()
+
+        # Словарь для связи parent_number -> account_id
+        number_to_id: dict[str, UUID] = {}
+        created_count = 0
+
+        # Сортируем, чтобы родительские счета создавались первыми
+        sorted_templates = sorted(
+            account_templates,
+            key=lambda x: (x.parent_number or "", x.number),
+        )
+
+        for template in sorted_templates:
+            try:
+                # Проверяем, не существует ли уже
+                existing = repo.get_by_number(company_id, template.number)
+                if existing:
+                    number_to_id[template.number] = existing.id
+                    logger.debug(f"Account {template.number} already exists")
+                    continue
+
+                # Определяем parent_account_id
+                parent_account_id = None
+                if template.parent_number:
+                    parent_account_id = number_to_id.get(template.parent_number)
+
+                # Создаём счёт
+                account = repo.create(
+                    company_id=company_id,
+                    number=template.number,
+                    name=template.name,
+                    type=template.account_type,
+                    parent_account_id=parent_account_id,
+                )
+
+                number_to_id[template.number] = account.id
+                created_count += 1
+
+                logger.debug(f"Created account {template.number}: {template.name}")
+
+            except Exception as e:
+                logger.error(f"Failed to create account {template.number}: {e}")
+                continue
+
+        return created_count
 
     def _handle_company_updated(self, event_data: dict):
         """Обработать событие обновления компании"""
@@ -92,7 +166,7 @@ class CompanyConsumer:
             event = CompanyDeletedEvent(**event_data)
             self.cache.remove_company(event.company_id)
             logger.info(f"Company deleted: {event.company_id}")
-            # Пометить все связанные счета и транзакции как неактивные или удалить их
+            # TODO:Пометить все связанные счета и транзакции как неактивные или удалить их
         except Exception as e:
             logger.error(f"Error processing company.deleted event: {e}", exc_info=True)
 
@@ -112,7 +186,7 @@ class CompanyConsumer:
                 if self._running:
                     import time
 
-                    time.sleep(1)  # Небольшая задержка перед повтором
+                    time.sleep(1)
 
         logger.info("Company events consumer stopped")
 
