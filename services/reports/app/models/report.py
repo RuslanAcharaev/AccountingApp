@@ -30,6 +30,9 @@ class ReportType(str, enum.Enum):
     # Аналитические отчеты
     ACCOUNT_STATEMENT = "account_statement"  # Карточка счета
 
+    # Налоговые отчеты
+    TAX_DECLARATION = "tax_declaration"  # Налоговая декларация
+
 
 class ReportStatus(str, enum.Enum):
     """Статусы отчета"""
@@ -38,6 +41,9 @@ class ReportStatus(str, enum.Enum):
     PROCESSING = "processing"  # Генерируется
     COMPLETED = "completed"  # Готов
     FAILED = "failed"  # Ошибка генерации
+
+    SUBMITTED = "submitted"  # Отправлена в ФНС
+    ACCEPTED = "accepted"  # Принята ФНС
 
 
 class Report(Base):

@@ -20,7 +20,7 @@ from shared.utils.logger import get_logger
 logger = get_logger(__name__)
 
 # Топики
-PAYMENTS_TOPIC = "payments"
+PAYMENTS_COMPLETED_TOPIC = "payments_completed"
 TRANSACTIONS_TOPIC = "transactions"
 
 
@@ -29,7 +29,7 @@ class PaymentConsumer:
 
     def __init__(self):
         self.consumer = EventConsumer(
-            topics=[PAYMENTS_TOPIC],
+            topics=[PAYMENTS_COMPLETED_TOPIC],
             group_id="accounting-service-payments",
             auto_offset_reset="earliest",
         )

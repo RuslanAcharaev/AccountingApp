@@ -20,18 +20,22 @@ class EventType(str, Enum):
     COMPANY_UPDATED = "company.updated"
     COMPANY_DELETED = "company.deleted"
 
-    # Payment events
+    # События платежей
     PAYMENT_CREATED = "payment.created"
     PAYMENT_COMPLETED = "payment.completed"
     PAYMENT_CANCELLED = "payment.cancelled"
+    PAYMENT_PROCESSED = "payment.processed"
 
-    # Transaction events
+    # События проводок
     TRANSACTION_CREATED = "transaction.created"
 
     # События пользователей
     USER_CREATED = "user.created"
     USER_UPDATED = "user.updated"
     USER_DELETED = "user.deleted"
+
+    # События налоговых отчетов
+    TAX_DECLARATION_SUBMITTED = "tax_declaration.submitted"
 
 
 class BaseEvent(BaseModel):
@@ -85,6 +89,27 @@ class CompanyDeletedEvent(BaseEvent):
     company_id: UUID = Field(..., description="ID компании")
 
 
+class PaymentCreatedEvent(BaseEvent):
+    """Событие: платёж создан (ожидает обработки банком)"""
+
+    event_type: EventType = Field(
+        default=EventType.PAYMENT_CREATED, description="Тип события"
+    )
+
+    payment_id: UUID
+    company_id: UUID
+    payment_type: str  # "incoming" / "outgoing"
+    payment_method: str
+    amount: Decimal
+    currency: str
+    payment_date: str
+    description: Optional[str] = None
+    counterparty_id: Optional[UUID] = None
+    counterparty_name: Optional[str] = None
+    recipient_account: Optional[str] = None
+    recipient_bank: Optional[str] = None
+
+
 class PaymentCompletedEvent(BaseEvent):
     """Событие: платёж проведён"""
 
@@ -106,6 +131,21 @@ class PaymentCompletedEvent(BaseEvent):
     document_id: Optional[UUID] = None
 
 
+class PaymentProcessedEvent(BaseEvent):
+    """Событие: платёж обработан банком"""
+
+    event_type: EventType = Field(
+        default=EventType.PAYMENT_PROCESSED, description="Тип события"
+    )
+
+    payment_id: UUID
+    company_id: UUID
+    status: str  # "completed" | "failed"
+    bank_reference: Optional[str] = None
+    error_message: Optional[str] = None
+    processed_at: str
+
+
 class TransactionCreatedEvent(BaseEvent):
     """Событие: проводка создана"""
 
@@ -119,6 +159,21 @@ class TransactionCreatedEvent(BaseEvent):
     description: str
     source_type: str
     source_id: Optional[UUID] = None
+
+
+class TaxDeclarationSubmittedEvent(BaseEvent):
+    """Событие: декларация принята ФНС"""
+
+    event_type: EventType = Field(
+        default=EventType.TAX_DECLARATION_SUBMITTED, description="Тип события"
+    )
+
+    report_id: UUID
+    company_id: UUID
+    submission_id: str
+    tax_amount: Decimal
+    tax_period: str
+    status: str  # "accepted"
 
 
 class UserCreatedEvent(BaseEvent):

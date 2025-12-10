@@ -1,6 +1,6 @@
 """Общие исключения для всех сервисов"""
 
-from typing import Optional
+from typing import Any, Optional
 
 
 class AccountingAppException(Exception):
@@ -29,12 +29,22 @@ class ValidationError(AccountingAppException):
     """Ошибка валидации данных"""
 
     def __init__(
-        self, message: str, field: Optional[str] = None, details: Optional[dict] = None
+        self,
+        message: str,
+        field: Optional[str] = None,
+        details: Optional[dict[str, Any]] = None,
     ):
-        error_details = details or {}
+        error_details = details.copy() if details else {}
         if field:
             error_details["field"] = field
+
         super().__init__(message, status_code=422, details=error_details)
+
+        self._field = field
+
+    @property
+    def field(self) -> Optional[str]:
+        return self._field
 
 
 class DatabaseError(AccountingAppException):

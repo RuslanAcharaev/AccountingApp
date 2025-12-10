@@ -26,6 +26,7 @@ class CachedCompany:
 
     company_id: str
     name: str | None = None
+    inn: str | None = None
     is_active: bool = True
     cached_at: datetime | None = None
 
@@ -57,6 +58,7 @@ class CompanyCache:
         self,
         company_id: str | UUID,
         name: str | None = None,
+        inn: str | None = None,
         ttl: int = COMPANY_CACHE_TTL,
     ) -> bool:
         """
@@ -65,6 +67,7 @@ class CompanyCache:
         Args:
             company_id: ID компании
             name: Название компании (опционально)
+            inn: ИНН компании (опционально)
             ttl: Время жизни в секундах
 
         Returns:
@@ -79,13 +82,16 @@ class CompanyCache:
             # Добавляем в множество всех компаний
             self.redis.sadd(COMPANIES_SET_KEY, company_id_str)
 
-            # Если есть данные - сохраняем
-            if name:
-                self.redis.set_json(
-                    self._data_key(company_id_str),
-                    {"company_id": company_id_str, "name": name, "is_active": True},
-                    ttl=ttl,
-                )
+            self.redis.set_json(
+                self._data_key(company_id_str),
+                {
+                    "company_id": company_id_str,
+                    "name": name,
+                    "inn": inn,
+                    "is_active": True,
+                },
+                ttl=ttl,
+            )
 
             logger.debug(f"Company {company_id_str} added to cache")
             return True
@@ -207,6 +213,7 @@ class CompanyCache:
                 return CachedCompany(
                     company_id=data.get("company_id", company_id_str),
                     name=data.get("name"),
+                    inn=data.get("inn"),
                     is_active=data.get("is_active", True),
                 )
             return None

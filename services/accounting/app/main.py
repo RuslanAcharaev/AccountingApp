@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1 import accounts, transactions
 from app.consumers.company_consumer import CompanyConsumer
 from app.consumers.payment_consumer import PaymentConsumer
+from app.consumers.tax_declaration_consumer import TaxDeclarationConsumer
 from shared.utils.config import get_settings
 from shared.utils.exceptions import AccountingAppException
 from shared.utils.logger import get_logger, setup_logging
@@ -26,6 +27,7 @@ settings = get_settings()
 # Глобальный consumer (будет инициализирован в lifespan)
 company_consumer: CompanyConsumer | None = None
 payment_consumer: PaymentConsumer | None = None
+tax_declaration_consumer: TaxDeclarationConsumer | None = None
 
 
 @asynccontextmanager
@@ -33,7 +35,7 @@ async def lifespan(app: FastAPI):
     """Управление жизненным циклом приложения"""
     global company_consumer
     global payment_consumer
-
+    global tax_declaration_consumer
     # Startup
     logger.info(f"Starting {settings.app_name} - Accounting Service")
     logger.info(f"Database URL: {settings.database_url[:20]}...")
@@ -51,6 +53,13 @@ async def lifespan(app: FastAPI):
         logger.info("Payment events consumer started")
     except Exception as e:
         logger.error(f"Failed to start payment consumer: {e}", exc_info=True)
+
+    try:
+        tax_declaration_consumer = TaxDeclarationConsumer()
+        tax_declaration_consumer.start()
+        logger.info("Tax declaration events consumer started")
+    except Exception as e:
+        logger.error(f"Failed to start tax declaration consumer: {e}", exc_info=True)
 
     yield
 
@@ -71,6 +80,13 @@ async def lifespan(app: FastAPI):
             logger.info("Payment events consumer stopped")
         except Exception as e:
             logger.error(f"Error stopping payment consumer: {e}", exc_info=True)
+
+    if tax_declaration_consumer:
+        try:
+            tax_declaration_consumer.stop()
+            logger.info("Tax declaration events consumer stopped")
+        except Exception as e:
+            logger.error(f"Error stopping tax declaration consumer: {e}", exc_info=True)
 
 
 app = FastAPI(
@@ -144,7 +160,11 @@ async def readiness_check():
         logger.warning(f"Redis check failed: {e}")
 
     # Проверяем consumers
-    checks["consumers"] = company_consumer is not None and payment_consumer is not None
+    checks["consumers"] = (
+        company_consumer is not None
+        and payment_consumer is not None
+        and tax_declaration_consumer is not None
+    )
     if not checks["consumers"]:
         logger.warning("Consumers are not running")
 

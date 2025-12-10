@@ -14,7 +14,7 @@ from app.schemas.payment import (
     PaymentUpdate,
 )
 from shared.clients.users_client import UsersClient
-from shared.models.events import PaymentCompletedEvent
+from shared.models.events import PaymentCompletedEvent, PaymentCreatedEvent
 from shared.utils.exceptions import NotFoundError, ValidationError
 from shared.utils.kafka_producer import send_event
 from shared.utils.logger import get_logger
@@ -22,6 +22,7 @@ from shared.utils.logger import get_logger
 logger = get_logger(__name__)
 
 PAYMENTS_TOPIC = "payments"
+PAYMENTS_COMPLETED_TOPIC = "payments_completed"
 
 
 class PaymentService:
@@ -75,6 +76,9 @@ class PaymentService:
             f"{payment.payment_type.value} #{payment.payment_number} "
             f"for {payment.amount} {payment.currency}"
         )
+
+        # Отправляем событие для обработки банком
+        self._publish_payment_created(payment)
 
         return PaymentResponse.model_validate(payment)
 
@@ -190,6 +194,7 @@ class PaymentService:
             PaymentStatus.PENDING: [
                 PaymentStatus.PROCESSING,
                 PaymentStatus.COMPLETED,
+                PaymentStatus.FAILED,
                 PaymentStatus.CANCELLED,
             ],
             PaymentStatus.PROCESSING: [
@@ -226,6 +231,39 @@ class PaymentService:
 
         return PaymentResponse.model_validate(updated)
 
+    def _publish_payment_created(self, payment: Payment) -> None:
+        """Отправить событие o созданном платеже (для банка)"""
+        try:
+            event = PaymentCreatedEvent(
+                payment_id=payment.id,
+                company_id=payment.company_id,
+                payment_type=payment.payment_type.value,
+                payment_method=payment.payment_method.value,
+                amount=payment.amount,
+                currency=payment.currency,
+                payment_date=payment.payment_date.isoformat(),
+                description=payment.description,
+                counterparty_id=payment.counterparty_id,
+                counterparty_name=payment.counterparty_name,
+                recipient_account=payment.bank_account,
+                recipient_bank=payment.bank_name,
+                source_service="payments-service",
+            )
+
+            success = send_event(
+                event=event,
+                topic=PAYMENTS_TOPIC,
+                key=str(payment.company_id),
+            )
+
+            if success:
+                logger.info(f"Published PaymentCreated event for payment {payment.id}")
+            else:
+                logger.error("Failed to publish PaymentCreated event")
+
+        except Exception as e:
+            logger.error(f"Error publishing payment event: {e}")
+
     def _publish_payment_completed(self, payment: Payment) -> None:
         """Отправить событие o проведённом платеже"""
         try:
@@ -246,7 +284,7 @@ class PaymentService:
 
             success = send_event(
                 event=event,
-                topic=PAYMENTS_TOPIC,
+                topic=PAYMENTS_COMPLETED_TOPIC,
                 key=str(payment.company_id),
             )
 

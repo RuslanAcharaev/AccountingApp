@@ -4,8 +4,8 @@ from uuid import UUID
 
 import httpx
 
-from shared.cache.company_cache import CompanyCache, get_company_cache
-from shared.utils.exceptions import ValidationError
+from shared.cache.company_cache import CachedCompany, CompanyCache, get_company_cache
+from shared.utils.exceptions import NotFoundError, ValidationError
 from shared.utils.http_client import HTTPClient, ServiceUnavailableException
 from shared.utils.logger import get_logger
 
@@ -65,7 +65,8 @@ class UsersClient:
         try:
             response = self.client.get(f"/api/v1/companies/{company_id}")
             if response.status_code == 200:
-                self.cache.add_company(company_id)
+                data = response.json()
+                self.cache.add_company(company_id, data["name"], data["inn"])
                 logger.info(f"Company {company_id} validated successfully")
                 return True
             elif response.status_code == 404:
@@ -90,21 +91,24 @@ class UsersClient:
                 field="company_id",
             ) from e
 
-    # def get_company(self, company_id: UUID) -> dict:
-    #     """
-    #     Получить данные компании.
+    def get_company(self, company_id: UUID) -> CachedCompany:
+        """
+        Получить данные компании.
 
-    #     Args:
-    #         company_id: ID компании
+        Args:
+            company_id: ID компании
 
-    #     Returns:
-    #         Данные компании
+        Returns:
+            CachedCompany: Данные компании
 
-    #     Raises:
-    #         NotFoundError: Если компания не найдена
-    #         ServiceUnavailableException: Если сервис недоступен
-    #     """
-    #     return self.validate_company(company_id)
+        Raises:
+            NotFoundError: Если компания не найдена
+            ServiceUnavailableException: Если сервис недоступен
+        """
+        success = self.validate_company(company_id)
+        if not success:
+            raise NotFoundError("Company", str(company_id))
+        return self.cache.get_company_data(company_id)
 
     def close(self) -> None:
         """Закрыть HTTP клиент"""

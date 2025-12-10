@@ -236,6 +236,34 @@ services:
       - accounting-network
     restart: unless-stopped
 
+  # Integrations Service
+  integrations-service:
+    build:
+      context: ..
+      dockerfile: services/integrations/Dockerfile
+    container_name: accounting-integrations-service
+    ports:
+      - "8006:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=integrations-service
+      - SERVICE_PORT=8000
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
   # Loki для сбора логов
   loki:
     image: grafana/loki:2.9.2

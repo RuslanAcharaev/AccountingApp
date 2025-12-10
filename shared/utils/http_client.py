@@ -155,6 +155,10 @@ class HTTPClient:
         """PUT запрос"""
         return self._request_with_retry("PUT", url, **kwargs)
 
+    def patch(self, url: str, **kwargs: Any) -> httpx.Response:
+        """PATCH запрос"""
+        return self._request_with_retry("PATCH", url, **kwargs)
+
     def delete(self, url: str, **kwargs: Any) -> httpx.Response:
         """DELETE запрос"""
         return self._request_with_retry("DELETE", url, **kwargs)

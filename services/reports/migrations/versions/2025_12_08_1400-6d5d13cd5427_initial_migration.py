@@ -1,8 +1,8 @@
 """Initial migration
 
-Revision ID: c0ff32ccf587
+Revision ID: 6d5d13cd5427
 Revises:
-Create Date: 2025-12-03 14:44:29.392656
+Create Date: 2025-12-08 14:00:51.838972
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'c0ff32ccf587'
+revision: str = '6d5d13cd5427'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -23,12 +23,12 @@ def upgrade() -> None:
     op.create_table('reports',
     sa.Column('id', sa.UUID(), nullable=False),
     sa.Column('company_id', sa.UUID(), nullable=False),
-    sa.Column('report_type', sa.Enum('TRIAL_BALANCE', 'BALANCE_SHEET', 'INCOME_STATEMENT', 'ACCOUNT_STATEMENT', name='reporttype'), nullable=False),
+    sa.Column('report_type', sa.Enum('TRIAL_BALANCE', 'BALANCE_SHEET', 'INCOME_STATEMENT', 'ACCOUNT_STATEMENT', 'TAX_DECLARATION', name='reporttype'), nullable=False),
     sa.Column('name', sa.String(length=255), nullable=False),
     sa.Column('period_from', sa.DateTime(timezone=True), nullable=False),
     sa.Column('period_to', sa.DateTime(timezone=True), nullable=False),
     sa.Column('result_data', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
-    sa.Column('status', sa.Enum('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', name='reportstatus'), nullable=False),
+    sa.Column('status', sa.Enum('PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'SUBMITTED', 'ACCEPTED', name='reportstatus'), nullable=False),
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=True),

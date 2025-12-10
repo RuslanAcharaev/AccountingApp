@@ -16,6 +16,7 @@ from app.schemas.report import (
 from app.services.generators import (
     AccountStatementGenerator,
     BaseReportGenerator,
+    TaxDeclarationGenerator,
     TrialBalanceGenerator,
 )
 from shared.clients.accounting_client import AccountingClient, get_accounting_client
@@ -32,6 +33,7 @@ DEFAULT_REPORT_NAMES = {
     ReportType.BALANCE_SHEET: "Бухгалтерский баланс",
     ReportType.INCOME_STATEMENT: "Отчет o прибылях и убытках",
     ReportType.ACCOUNT_STATEMENT: "Карточка счета",
+    ReportType.TAX_DECLARATION: "Налоговая декларация",
 }
 
 
@@ -54,6 +56,7 @@ class ReportService:
             ReportType.ACCOUNT_STATEMENT: AccountStatementGenerator(
                 self.accounting_client
             ),
+            ReportType.TAX_DECLARATION: TaxDeclarationGenerator(),
         }
 
     def _get_generator(self, report_type: ReportType) -> BaseReportGenerator:
