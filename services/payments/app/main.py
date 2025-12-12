@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import payments
+from app.api.v1 import payments, webhooks
 from app.consumers.transaction_consumer import TransactionConsumer
 from shared.utils.config import get_settings
 from shared.utils.exceptions import AccountingAppException
@@ -64,6 +64,7 @@ app = FastAPI(
 
 # Подключаем роуты
 app.include_router(payments.router)
+app.include_router(webhooks.router)
 
 
 # Обработчики исключений

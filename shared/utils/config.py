@@ -28,6 +28,12 @@ class AppSettings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
+    # Bank Webhook
+    bank_webhook_secret: str = "bank-webhook-secret"
+    bank_webhook_url: str = "http://payments-service:8000/api/v1/webhooks/bank"
+    bank_webhook_timeout: float = 10.0
+    bank_webhook_max_age_seconds: int = 300
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

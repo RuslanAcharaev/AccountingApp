@@ -90,10 +90,15 @@ async def submit_declaration(request: SubmitDeclarationRequest):
 
         result = await fns_adapter.submit_declaration(submission)
 
-        logger.info(
-            f"Declaration submitted for report {request.report_id}: "
-            f"submission_id={result.submission_id}"
-        )
+        try:
+            reports_client = get_reports_client()
+            reports_client._client.post(
+                f"/api/v1/reports/{request.report_id}/submit-to-fns",
+                params={"submission_id": result.submission_id},
+            )
+            logger.info(f"Marked report {request.report_id} as submitted to FNS")
+        except Exception as e:
+            logger.warning(f"Failed to update report status: {e}")
 
         return SubmitDeclarationResponse(
             submission_id=result.submission_id,
@@ -131,29 +136,36 @@ async def check_declaration_status(submission_id: str):
         if result.status == SubmissionStatus.ACCEPTED:
             # Получаем данные заявки для события
             submission_data = fns_adapter._submissions.get(submission_id, {})
-            original = submission_data.get("submission", {})
 
-            if original:
-                event = TaxDeclarationSubmittedEvent(
-                    report_id=UUID(original["report_id"]),
-                    company_id=UUID(original["company_id"]),
-                    submission_id=submission_id,
-                    tax_amount=Decimal(str(original["tax_amount"])),
-                    tax_period=original["period_code"],
-                    status="accepted",
-                    source_service="fns",
-                )
+            if not submission_data.get("event_sent", False):
+                original = submission_data.get("submission", {})
 
-                success = send_event(
-                    event=event,
-                    topic=TAX_EVENTS_TOPIC,
-                    key=str(original["company_id"]),
-                )
+                if original:
+                    event = TaxDeclarationSubmittedEvent(
+                        report_id=UUID(original["report_id"]),
+                        company_id=UUID(original["company_id"]),
+                        submission_id=submission_id,
+                        tax_amount=Decimal(str(original["tax_amount"])),
+                        tax_period=original["period_code"],
+                        status="accepted",
+                        source_service="fns",
+                    )
 
-                if success:
-                    logger.info(f"Tax declaration {submission_id} accepted, event sent")
-                else:
-                    logger.error(f"Failed to send event for {submission_id}!")
+                    success = send_event(
+                        event=event,
+                        topic=TAX_EVENTS_TOPIC,
+                        key=str(original["company_id"]),
+                    )
+
+                    if success:
+                        submission_data["event_sent"] = True
+                        logger.info(
+                            f"Tax declaration {submission_id} accepted, event sent"
+                        )
+                    else:
+                        logger.error(f"Failed to send event for {submission_id}!")
+            else:
+                logger.info(f"Event for {submission_id} already sent")
 
         return CheckStatusResponse(
             submission_id=result.submission_id,

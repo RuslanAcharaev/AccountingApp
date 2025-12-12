@@ -113,3 +113,18 @@ class TransactionRepository:
         self.db.delete(transaction)
         self.db.commit()
         return True
+
+    def find_by_description_contains(
+        self,
+        company_id: UUID,
+        search_text: str,
+    ) -> Optional[Transaction]:
+        """Найти проводку по описанию, содержащему текст"""
+        return (
+            self.db.query(Transaction)
+            .filter(
+                Transaction.company_id == company_id,
+                Transaction.description.ilike(f"%{search_text}%"),
+            )
+            .first()
+        )

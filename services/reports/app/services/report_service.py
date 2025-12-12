@@ -8,17 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.models.report import ReportStatus, ReportType
 from app.repositories.report_repository import ReportRepository
-from app.schemas.report import (
-    ReportCreate,
-    ReportDataResponse,
-    ReportResponse,
-)
-from app.services.generators import (
-    AccountStatementGenerator,
-    BaseReportGenerator,
-    TaxDeclarationGenerator,
-    TrialBalanceGenerator,
-)
+from app.schemas.report import ReportCreate, ReportResponse
+from app.tasks.report_tasks import generate_report_task
 from shared.clients.accounting_client import AccountingClient, get_accounting_client
 from shared.clients.users_client import UsersClient
 from shared.utils.exceptions import NotFoundError, ValidationError
@@ -27,7 +18,6 @@ from shared.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
-# Названия отчетов по умолчанию
 DEFAULT_REPORT_NAMES = {
     ReportType.TRIAL_BALANCE: "Оборотно-сальдовая ведомость",
     ReportType.BALANCE_SHEET: "Бухгалтерский баланс",
@@ -50,35 +40,9 @@ class ReportService:
         self.users_client = users_client or UsersClient()
         self.accounting_client = accounting_client or get_accounting_client()
 
-        # Регистрируем генераторы
-        self._generators: dict[ReportType, BaseReportGenerator] = {
-            ReportType.TRIAL_BALANCE: TrialBalanceGenerator(self.accounting_client),
-            ReportType.ACCOUNT_STATEMENT: AccountStatementGenerator(
-                self.accounting_client
-            ),
-            ReportType.TAX_DECLARATION: TaxDeclarationGenerator(),
-        }
-
-    def _get_generator(self, report_type: ReportType) -> BaseReportGenerator:
-        """Получить генератор для типа отчета"""
-        generator = self._generators.get(report_type)
-        if not generator:
-            raise ValidationError(
-                f"Report type '{report_type.value}' is not supported yet",
-                field="report_type",
-            )
-        return generator
-
-    def _generate_report_name(
-        self, report_type: ReportType, period_from: datetime
-    ) -> str:
-        """Сгенерировать название отчета"""
-        base_name = DEFAULT_REPORT_NAMES.get(report_type, "Отчет")
-        return f"{base_name} за {period_from.strftime('%B %Y')}"
-
-    def create_and_generate(self, data: ReportCreate) -> ReportResponse:
+    def create_report(self, data: ReportCreate) -> ReportResponse:
         """
-        Создать и сразу сгенерировать отчет.
+        Создать и запустить задачу на генерацию отчета.
         """
         # Валидируем компанию
         try:
@@ -97,44 +61,31 @@ class ReportService:
             data.period_from,
         )
 
-        # Создаем запись
+        # Создаем запись в базе данных
         report = self.repository.create(
             company_id=data.company_id,
             report_type=data.report_type,
             name=report_name,
             period_from=data.period_from,
             period_to=data.period_to,
-            status=ReportStatus.PROCESSING,
+            status=ReportStatus.PENDING,
         )
 
-        # Генерируем отчет
-        try:
-            generator = self._get_generator(data.report_type)
-            result_data = generator.generate(
-                company_id=str(data.company_id),
-                period_from=data.period_from,
-                period_to=data.period_to,
-            )
+        logger.info(f"Created report {report.id} with status PENDING")
 
-            # Сохраняем результат
-            report = self.repository.save_result(
-                report_id=report.id,
-                result_data=result_data,
-            )
+        # Запускаем генерацию в фоне через Celery
+        task = generate_report_task.delay(
+            report_id=str(report.id),
+            company_id=str(data.company_id),
+            report_type=data.report_type.value,
+            period_from=data.period_from.isoformat(),
+            period_to=data.period_to.isoformat(),
+        )
 
-            logger.info(f"Generated report {report.id}: {report.report_type.value}")
+        # Сохраняем ID задачи
+        self.repository.update_celery_task_id(report.id, task.id)
 
-        except Exception as e:
-            logger.error(f"Failed to generate report {report.id}: {e}")
-            self.repository.update_status(
-                report_id=report.id,
-                status=ReportStatus.FAILED,
-                error_message=str(e),
-            )
-            raise ValidationError(
-                f"Failed to generate report: {e}",
-                field="report_type",
-            ) from e
+        logger.info(f"Started Celery task {task.id} for report {report.id}")
 
         return ReportResponse.model_validate(report)
 
@@ -145,21 +96,50 @@ class ReportService:
             raise NotFoundError("Report", str(report_id))
         return ReportResponse.model_validate(report)
 
-    def get_report_data(self, report_id: UUID) -> ReportDataResponse:
+    def get_report_status(self, report_id: UUID) -> dict:
+        """
+        Получить статус генерации отчёта.
+
+        Включает статус задачи Celery если есть.
+        """
+        report = self.repository.get_by_id(report_id)
+        if not report:
+            raise NotFoundError("Report", str(report_id))
+
+        result = {
+            "report_id": str(report.id),
+            "status": report.status.value,
+            "error_message": report.error_message,
+        }
+
+        # Если есть задача Celery — проверяем её статус
+        if report.celery_task_id:
+            from app.celery_app import celery_app
+
+            task_result = celery_app.AsyncResult(report.celery_task_id)
+            result["task"] = {
+                "id": report.celery_task_id,
+                "state": task_result.state,
+                "ready": task_result.ready(),
+            }
+
+        return result
+
+    def get_report_data(self, report_id: UUID) -> dict:
         """Получить данные отчета"""
         report = self.repository.get_by_id(report_id)
         if not report:
             raise NotFoundError("Report", str(report_id))
 
-        return ReportDataResponse(
-            id=report.id,
-            report_type=report.report_type,
-            name=report.name,
-            period_from=report.period_from,
-            period_to=report.period_to,
-            status=report.status,
-            data=report.result_data,
-        )
+        return {
+            "id": str(report.id),
+            "report_type": report.report_type.value,
+            "name": report.name,
+            "period_from": report.period_from.isoformat(),
+            "period_to": report.period_to.isoformat(),
+            "status": report.status.value,
+            "data": report.result_data,
+        }
 
     def get_reports(
         self,
@@ -186,13 +166,29 @@ class ReportService:
         """Удалить отчет"""
         return self.repository.delete(report_id)
 
+    def submit_to_fns(self, report_id: UUID, submission_id: str) -> ReportResponse:
+        """
+        Отметить что декларация отправлена в ФНС.
+
+        Вызывается после успешной отправки в /integrations/fns/submit-declaration
+        """
+        report = self.repository.update_fns_submission(report_id, submission_id)
+        logger.info(f"Report {report_id} submitted to FNS: {submission_id}")
+        return ReportResponse.model_validate(report)
+
     def get_available_report_types(self) -> list[dict[str, str]]:
         """Получить список доступных типов отчетов"""
         return [
             {
                 "type": rt.value,
                 "name": DEFAULT_REPORT_NAMES.get(rt, rt.value),
-                "available": rt in self._generators,
             }
             for rt in ReportType
         ]
+
+    def _generate_report_name(
+        self, report_type: ReportType, period_from: datetime
+    ) -> str:
+        """Сгенерировать название отчета"""
+        base_name = DEFAULT_REPORT_NAMES.get(report_type, "Отчет")
+        return f"{base_name} за {period_from.strftime('%B %Y')}"

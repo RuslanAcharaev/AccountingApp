@@ -203,6 +203,27 @@ services:
       - accounting-network
     restart: unless-stopped
 
+  reports-celery:
+    build:
+      context: ..
+      dockerfile: services/reports/Dockerfile
+    container_name: accounting-reports-celery
+    command: celery -A app.celery_app worker --loglevel=info -B
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/reports_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
   # Payments Service
   payments-service:
     build:

@@ -40,6 +40,51 @@ def get_report_types(
     return service.get_available_report_types()
 
 
+@router.get(
+    "/{report_id}/status",
+    response_model=dict,
+    summary="Статус генерации отчёта",
+)
+def get_report_status(
+    report_id: UUID,
+    service: ReportService = Depends(get_report_service),
+):
+    """
+    Получить статус генерации отчёта.
+    """
+    try:
+        return service.get_report_status(report_id)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Report {report_id} not found",
+        ) from e
+
+
+@router.post(
+    "/{report_id}/submit-to-fns",
+    response_model=ReportResponse,
+    summary="Отметить отправку в ФНС",
+)
+def mark_submitted_to_fns(
+    report_id: UUID,
+    submission_id: str = Query(..., description="ID заявки в ФНС"),
+    service: ReportService = Depends(get_report_service),
+):
+    """
+    Отметить что декларация отправлена в ФНС.
+
+    Вызывается автоматически сервисом интеграций.
+    """
+    try:
+        return service.submit_to_fns(report_id, submission_id)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Report {report_id} not found",
+        ) from e
+
+
 # ==================== CREATE ====================
 
 
@@ -55,7 +100,7 @@ def create_report(
 ):
     """Создать и сгенерировать отчет"""
     try:
-        return service.create_and_generate(report_data)
+        return service.create_report(report_data)
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

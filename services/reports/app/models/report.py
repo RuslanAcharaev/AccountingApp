@@ -44,6 +44,7 @@ class ReportStatus(str, enum.Enum):
 
     SUBMITTED = "submitted"  # Отправлена в ФНС
     ACCEPTED = "accepted"  # Принята ФНС
+    REJECTED = "rejected"  # Отклонена ФНС
 
 
 class Report(Base):
@@ -119,6 +120,19 @@ class Report(Base):
         doc="Сообщение o6 ошибке (если status=failed)",
     )
 
+    fns_submission_id = Column(
+        String(100),
+        nullable=True,
+        index=True,
+        doc="ID отправки в ФНС",
+    )
+
+    celery_task_id = Column(
+        String(100),
+        nullable=True,
+        doc="ID задачи Celery",
+    )
+
     # Аудит
     created_at = Column(
         DateTime(timezone=True),
@@ -146,6 +160,11 @@ class Report(Base):
             "company_id",
             "created_at",
         ),
+        Index(
+            "ix_reports_fns_pending",
+            "fns_submission_id",
+            "status",
+        ),
     )
 
     def __repr__(self) -> str:
@@ -163,3 +182,16 @@ class Report(Base):
     def has_error(self) -> bool:
         """Есть ли ошибка"""
         return self.status == ReportStatus.FAILED
+
+    @property
+    def is_tax_declaration(self) -> bool:
+        return self.report_type == ReportType.TAX_DECLARATION
+
+    @property
+    def is_awaiting_fns(self) -> bool:
+        """Ожидает ответа от ФНС"""
+        return (
+            self.is_tax_declaration
+            and self.fns_submission_id is not None
+            and self.status == ReportStatus.SUBMITTED
+        )

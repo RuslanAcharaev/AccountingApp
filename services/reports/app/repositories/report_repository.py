@@ -111,3 +111,61 @@ class ReportRepository:
         self.db.delete(report)
         self.db.commit()
         return True
+
+    def get_pending_fns_submissions(self) -> list[Report]:
+        """Получить отчёты, ожидающие ответа от ФНС"""
+        return (
+            self.db.query(Report)
+            .filter(
+                Report.report_type == ReportType.TAX_DECLARATION,
+                Report.status == ReportStatus.SUBMITTED,
+                Report.fns_submission_id.isnot(None),
+            )
+            .all()
+        )
+
+    def update_fns_submission(
+        self,
+        report_id: UUID,
+        submission_id: str,
+    ) -> Report:
+        """Обновить ID заявки ФНС"""
+        report = self.get_by_id(report_id)
+        if not report:
+            raise NotFoundError("Report", str(report_id))
+
+        report.fns_submission_id = submission_id
+        report.status = ReportStatus.SUBMITTED
+
+        self.db.commit()
+        self.db.refresh(report)
+        return report
+
+    def update_celery_task_id(
+        self,
+        report_id: UUID,
+        task_id: str,
+    ) -> Report:
+        """Обновить ID задачи Celery"""
+        report = self.get_by_id(report_id)
+        if not report:
+            raise NotFoundError("Report", str(report_id))
+
+        report.celery_task_id = task_id
+
+        self.db.commit()
+        self.db.refresh(report)
+        return report
+
+    def delete_old_failed(self, before_date) -> int:
+        """Удалить старые failed отчёты"""
+        result = (
+            self.db.query(Report)
+            .filter(
+                Report.status == ReportStatus.FAILED,
+                Report.created_at < before_date,
+            )
+            .delete()
+        )
+        self.db.commit()
+        return result

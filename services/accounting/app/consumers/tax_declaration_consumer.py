@@ -55,11 +55,17 @@ class TaxDeclarationConsumer:
                 return
 
             logger.info(
-                f"Creating tax accrual entry for company {company_id}: "
-                f"{tax_amount} RUB, period {tax_period}"
+                f"Processing tax declaration event for company {company_id}: "
+                f"{tax_amount} RUB, period {tax_period}, submission {submission_id}"
             )
 
             with SessionLocal() as db:
+                if self._transaction_exists(db, company_id, submission_id):
+                    logger.warning(
+                        f"Transaction already exists for company {company_id} and submission {submission_id}"
+                    )
+                    return
+
                 self._create_tax_entry(
                     db=db,
                     company_id=UUID(company_id),
@@ -70,6 +76,19 @@ class TaxDeclarationConsumer:
 
         except Exception as e:
             logger.error(f"Error creating tax entry: {e}", exc_info=True)
+
+    def _transaction_exists(self, db, company_id: str, submission_id: str) -> bool:
+        """Проверить, существует ли проводка по налогу для данной компании и декларации"""
+        from app.repositories.transaction_repository import TransactionRepository
+
+        transaction_repo = TransactionRepository(db)
+
+        existing = transaction_repo.find_by_description_contains(
+            company_id=UUID(company_id),
+            search_text=f"декл. {submission_id}",
+        )
+
+        return existing is not None
 
     def _create_tax_entry(
         self,
