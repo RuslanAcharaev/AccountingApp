@@ -1,0 +1,118 @@
+services:
+  # === Интеграционные тесты ===
+  test-integration:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    container_name: accounting-test-integration
+    environment:
+      - PYTHONPATH=/app
+      - GATEWAY_URL=http://api-gateway:8000
+      - KAFKA_WAIT_TIMEOUT=10
+    volumes:
+      - ../tests:/app/tests
+      - ../shared:/app/shared
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks:
+      - accounting-network
+    restart: "no"
+    command: pytest -v /app/tests/integration --tb=short
+
+  # === Юнит-тесты: Users Service ===
+  test-users:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    container_name: accounting-test-users
+    environment:
+      # PYTHONPATH: сначала сервис (для from app...), потом /app (для shared)
+      - PYTHONPATH=/app/services/users:/app
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/test_db
+    volumes:
+      - ../tests:/app/tests
+      - ../services/users:/app/services/users
+      - ../shared:/app/shared
+    networks:
+      - accounting-network
+    restart: "no"
+    command: pytest -v /app/tests/unit/users
+
+  # === Юнит-тесты: Accounting Service ===
+  test-accounting:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    container_name: accounting-test-accounting
+    environment:
+      - PYTHONPATH=/app/services/accounting:/app
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/test_db
+    volumes:
+      - ../tests:/app/tests
+      - ../services/accounting:/app/services/accounting
+      - ../shared:/app/shared
+    networks:
+      - accounting-network
+    restart: "no"
+    command: pytest -v /app/tests/unit/accounting
+
+  # === Юнит-тесты: Payments Service ===
+  test-payments:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    container_name: accounting-test-payments
+    environment:
+      - PYTHONPATH=/app/services/payments:/app
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/test_db
+    volumes:
+      - ../tests:/app/tests
+      - ../services/payments:/app/services/payments
+      - ../shared:/app/shared
+    networks:
+      - accounting-network
+    restart: "no"
+    command: pytest -v /app/tests/unit/payments
+
+  # === Юнит-тесты: Documents Service ===
+  test-documents:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    container_name: accounting-test-documents
+    environment:
+      - PYTHONPATH=/app/services/documents:/app
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/test_db
+    volumes:
+      - ../tests:/app/tests
+      - ../services/documents:/app/services/documents
+      - ../shared:/app/shared
+    networks:
+      - accounting-network
+    restart: "no"
+    command: pytest -v /app/tests/unit/documents
+
+  # === Юнит-тесты: Reports Service ===
+  test-reports:
+    build:
+      context: ..
+      dockerfile: tests/Dockerfile
+    container_name: accounting-test-reports
+    environment:
+      - PYTHONPATH=/app/services/reports:/app
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/test_db
+      - REDIS_URL=redis://redis:6379/1
+    volumes:
+      - ../tests:/app/tests
+      - ../services/reports:/app/services/reports
+      - ../shared:/app/shared
+    networks:
+      - accounting-network
+    restart: "no"
+    command: pytest -v /app/tests/unit/reports
+
+networks:
+  accounting-network:
+    external: true
+    name: infrastructure_accounting-network
