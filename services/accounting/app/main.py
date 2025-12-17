@@ -5,6 +5,7 @@ Accounting Service - основная бизнес-логика бухгалте
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -116,9 +117,13 @@ async def accounting_app_exception_handler(
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Обработчик для ошибок валидации Pydantic"""
+    logger.warning(f"Validation error: {exc.errors()}")
+
+    details = jsonable_encoder(exc.errors())
+
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content={"error": "Validation error", "details": exc.errors()},
+        content={"error": "Validation error", "details": details},
     )
 
 

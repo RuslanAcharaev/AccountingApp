@@ -4,7 +4,7 @@ import logging
 import sys
 from typing import Optional
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class LoggingSettings(BaseSettings):
@@ -14,9 +14,10 @@ class LoggingSettings(BaseSettings):
     log_format: str = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     log_date_format: str = "%Y-%m-%d %H:%M:%S"
 
-    class Config:
-        env_prefix = "LOG_"
-        case_sensitive = False
+    model_config = SettingsConfigDict(
+        env_prefix="LOG_",
+        case_sensitive=False,
+    )
 
 
 def setup_logging(level: Optional[str] = None) -> None:

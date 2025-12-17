@@ -1,6 +1,6 @@
 """Репозиторий для работы c платежами"""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Optional
 from uuid import UUID
@@ -121,7 +121,7 @@ class PaymentRepository:
         if error_message:
             payment.error_message = error_message
         if status == PaymentStatus.COMPLETED:
-            payment.completed_at = datetime.utcnow()
+            payment.completed_at = datetime.now(UTC)
 
         self.db.commit()
         self.db.refresh(payment)

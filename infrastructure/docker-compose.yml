@@ -285,6 +285,46 @@ services:
       - accounting-network
     restart: unless-stopped
 
+  # API Gateway
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: api_gateway/Dockerfile
+    container_name: accounting-api-gateway
+    ports:
+      - "8080:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - SERVICE_NAME=api-gateway
+      - USERS_SERVICE_URL=http://users-service:8000
+      - ACCOUNTING_SERVICE_URL=http://accounting-service:8000
+      - DOCUMENTS_SERVICE_URL=http://documents-service:8000
+      - REPORTS_SERVICE_URL=http://reports-service:8000
+      - PAYMENTS_SERVICE_URL=http://payments-service:8000
+      - INTEGRATIONS_SERVICE_URL=http://integrations-service:8000
+    depends_on:
+      users-service:
+        condition: service_healthy
+      accounting-service:
+        condition: service_healthy
+      documents-service:
+        condition: service_healthy
+      reports-service:
+        condition: service_healthy
+      payments-service:
+        condition: service_healthy
+      integrations-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
   # Loki для сбора логов
   loki:
     image: grafana/loki:2.9.2

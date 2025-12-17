@@ -11,6 +11,9 @@ from app.repositories.transaction_repository import TransactionRepository
 from app.schemas.accounting import TransactionCreate
 from shared.clients.users_client import UsersClient
 from shared.utils.exceptions import NotFoundError, ValidationError
+from shared.utils.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 class TransactionService:
@@ -93,30 +96,69 @@ class TransactionService:
         debit_account = self.account_repo.get_by_id(transaction_data.debit_account_id)
         credit_account = self.account_repo.get_by_id(transaction_data.credit_account_id)
 
-        # Обновляем баланс дебетового счета
-        if debit_account.type in (AccountType.ASSET, AccountType.EXPENSE):
-            # Для активов и расходов дебет увеличивает баланс
+        # --- ОБНОВЛЕНИЕ БАЛАНСОВ ---
+        logger.warning(
+            f"Debit Account: {debit_account.number}, Type: {debit_account.type}, Is instance of AccountType: {isinstance(debit_account.type, AccountType)}"
+        )
+        logger.warning(
+            f"Credit Account: {credit_account.number}, Type: {credit_account.type}, Is instance of AccountType: {isinstance(credit_account.type, AccountType)}"
+        )
+        # Используем .value для надежного сравнения строк
+        # Группы, где Дебет = Плюс, Кредит = Минус
+        DEBIT_POSITIVE_TYPES = [AccountType.ASSET.value, AccountType.EXPENSE.value]
+
+        # Группы, где Кредит = Плюс, Дебет = Минус
+        CREDIT_POSITIVE_TYPES = [
+            AccountType.LIABILITY.value,
+            AccountType.EQUITY.value,
+            AccountType.REVENUE.value,
+        ]
+
+        # Логика для Дебетового счета
+        # Приводим тип к строке на случай проблем c Enum
+        dt_type = str(
+            debit_account.type.value
+            if hasattr(debit_account.type, "value")
+            else debit_account.type
+        )
+
+        if dt_type in DEBIT_POSITIVE_TYPES:
+            # Активы/Расходы по Дебету растут
+            logger.warning(
+                f"Будем увеличивать баланс дебет счета {debit_account.number} на {transaction_data.amount}"
+            )
             self.account_repo.update_balance(
                 transaction_data.debit_account_id, transaction_data.amount
             )
         else:
-            # Для пассивов, капитала и доходов дебет уменьшает баланс
+            # Пассивы по Дебету уменьшаются
+            logger.warning(
+                f"Будем уменьшать баланс дебет счета {debit_account.number} на {transaction_data.amount}"
+            )
             self.account_repo.update_balance(
                 transaction_data.debit_account_id, -transaction_data.amount
             )
 
-        # Обновляем баланс кредитового счета
-        if credit_account.type in (
-            AccountType.LIABILITY,
-            AccountType.EQUITY,
-            AccountType.REVENUE,
-        ):
-            # Для пассивов, капитала и доходов кредит увеличивает баланс
+        # Логика для Кредитового счета
+        ct_type = str(
+            credit_account.type.value
+            if hasattr(credit_account.type, "value")
+            else credit_account.type
+        )
+
+        if ct_type in CREDIT_POSITIVE_TYPES:
+            # Пассивы по Кредиту растут
+            logger.warning(
+                f"Будем увеличивать баланс кредит счета {credit_account.number} на {transaction_data.amount}"
+            )
             self.account_repo.update_balance(
                 transaction_data.credit_account_id, transaction_data.amount
             )
         else:
-            # Для активов и расходов кредит уменьшает баланс
+            # Активы по Кредиту уменьшаются
+            logger.warning(
+                f"Будем уменьшать баланс кредит счета {credit_account.number} на {transaction_data.amount}"
+            )
             self.account_repo.update_balance(
                 transaction_data.credit_account_id, -transaction_data.amount
             )

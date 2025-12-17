@@ -1,9 +1,12 @@
-"""Redis клиент для кэширования"""
+"""Redis клиенты для кэширования (синхронный и асинхронный)"""
 from __future__ import annotations
 
 import json
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
 
 import redis
+import redis.asyncio as aioredis
 
 from shared.utils.config import get_redis_url
 from shared.utils.logger import get_logger
@@ -12,7 +15,7 @@ logger = get_logger(__name__)
 
 
 class RedisClient:
-    """Клиент для работы c Redis"""
+    """Синхронный клиент для работы c Redis"""
 
     def __init__(
         self,
@@ -209,14 +212,172 @@ class RedisClient:
             logger.info("Redis connection closed")
 
 
-# ============ Глобальный экземпляр ============
+class AsyncRedisClient:
+    """
+    Асинхронный клиент для работы c Redis.
+
+    Используется в async контексте (FastAPI middleware, async handlers).
+    """
+
+    def __init__(
+        self,
+        url: str | None = None,
+        decode_responses: bool = True,
+        max_connections: int = 20,
+    ):
+        """
+        Инициализация async Redis клиента.
+
+        Args:
+            url: URL Redis (по умолчанию из настроек)
+            decode_responses: Декодировать ответы в строки
+            max_connections: Максимум соединений в пуле
+        """
+        self.url = url or get_redis_url()
+        self.decode_responses = decode_responses
+        self.max_connections = max_connections
+        self._pool: aioredis.ConnectionPool | None = None
+
+    def _get_pool(self) -> aioredis.ConnectionPool:
+        """Получить или создать пул соединений"""
+        if self._pool is None:
+            self._pool = aioredis.ConnectionPool.from_url(
+                self.url,
+                max_connections=self.max_connections,
+                decode_responses=self.decode_responses,
+            )
+        return self._pool
+
+    @asynccontextmanager
+    async def get_client(self) -> AsyncIterator[aioredis.Redis]:
+        """
+        Получить Redis клиент как async context manager.
+
+        Usage:
+            async with redis.get_client() as client:
+                await client.get("key")
+        """
+        client = aioredis.Redis(connection_pool=self._get_pool())
+        try:
+            yield client
+        finally:
+            await client.aclose()
+
+    async def ping(self) -> bool:
+        """Проверить соединение c Redis"""
+        try:
+            async with self.get_client() as client:
+                return await client.ping()
+        except aioredis.RedisError as e:
+            logger.error(f"Async Redis ping failed: {e}")
+            return False
+
+    # ============ Строковые операции ============
+
+    async def set(
+        self,
+        key: str,
+        value: str | int | float,
+        ttl: int | None = None,
+    ) -> bool:
+        """Установить значение"""
+        try:
+            async with self.get_client() as client:
+                if ttl:
+                    return bool(await client.setex(key, ttl, value))
+                return bool(await client.set(key, value))
+        except aioredis.RedisError as e:
+            logger.error(f"Async Redis SET error for key {key}: {e}")
+            return False
+
+    async def get(self, key: str) -> str | None:
+        """Получить значение"""
+        try:
+            async with self.get_client() as client:
+                return await client.get(key)
+        except aioredis.RedisError as e:
+            logger.error(f"Async Redis GET error for key {key}: {e}")
+            return None
+
+    async def delete(self, *keys: str) -> int:
+        """Удалить ключи"""
+        try:
+            async with self.get_client() as client:
+                return await client.delete(*keys)
+        except aioredis.RedisError as e:
+            logger.error(f"Async Redis DELETE error for keys {keys}: {e}")
+            return 0
+
+    async def exists(self, *keys: str) -> int:
+        """Проверить существование ключей"""
+        try:
+            async with self.get_client() as client:
+                return await client.exists(*keys)
+        except aioredis.RedisError as e:
+            logger.error(f"Async Redis EXISTS error for keys {keys}: {e}")
+            return 0
+
+    # ============ JSON операции ============
+
+    async def set_json(
+        self,
+        key: str,
+        value: dict | list,
+        ttl: int | None = None,
+    ) -> bool:
+        """Сохранить JSON объект"""
+        try:
+            json_str = json.dumps(value, default=str)
+            return await self.set(key, json_str, ttl)
+        except (TypeError, json.JSONDecodeError) as e:
+            logger.error(f"JSON serialization error for key {key}: {e}")
+            return False
+
+    async def get_json(self, key: str) -> dict | list | None:
+        """Получить JSON объект"""
+        try:
+            value = await self.get(key)
+            if value is None:
+                return None
+            return json.loads(value)
+        except json.JSONDecodeError as e:
+            logger.error(f"JSON deserialization error for key {key}: {e}")
+            return None
+
+    # ============ Управление TTL ============
+
+    async def expire(self, key: str, ttl: int) -> bool:
+        """Установить TTL для ключа"""
+        try:
+            async with self.get_client() as client:
+                return bool(await client.expire(key, ttl))
+        except aioredis.RedisError as e:
+            logger.error(f"Async Redis EXPIRE error for key {key}: {e}")
+            return False
+
+    async def close(self) -> None:
+        """Закрыть пул соединений"""
+        if self._pool:
+            await self._pool.disconnect()
+            self._pool = None
+            logger.info("Async Redis connection pool closed")
+
 
 _redis_instance: RedisClient | None = None
+_async_redis_instance: AsyncRedisClient | None = None
 
 
 def get_redis() -> RedisClient:
-    """Получить глобальный экземпляр Redis клиента"""
+    """Получить глобальный синхронный Redis клиент"""
     global _redis_instance
     if _redis_instance is None:
         _redis_instance = RedisClient()
     return _redis_instance
+
+
+def get_async_redis() -> AsyncRedisClient:
+    """Получить глобальный асинхронный Redis клиент"""
+    global _async_redis_instance
+    if _async_redis_instance is None:
+        _async_redis_instance = AsyncRedisClient()
+    return _async_redis_instance

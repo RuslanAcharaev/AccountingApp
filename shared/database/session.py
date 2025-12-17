@@ -3,7 +3,7 @@
 import os
 from typing import Generator
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -15,9 +15,10 @@ class DatabaseSettings(BaseSettings):
     if not database_url:
         raise ValueError("DATABASE_URL environment variable is required")
 
-    class Config:
-        env_prefix = "DATABASE_"
-        case_sensitive = False
+    model_config = SettingsConfigDict(
+        env_prefix="DATABASE_",
+        case_sensitive=False,
+    )
 
 
 # Глобальные настройки

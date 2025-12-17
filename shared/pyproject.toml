@@ -9,6 +9,7 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "alembic>=1.17.2",
     "psycopg2-binary>=2.9.9",
+    "redis>=5.0.0",
     "kafka-python>=2.0.2",
     "httpx>=0.28.1",
 ]
