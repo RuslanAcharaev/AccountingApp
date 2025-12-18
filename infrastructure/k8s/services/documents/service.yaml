@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: documents-service
+  namespace: accounting
+spec:
+  selector:
+    app: documents-service
+  ports:
+  - port: 8000
+    targetPort: 8000

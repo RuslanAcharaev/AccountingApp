@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: common-config
+  namespace: accounting
+data:
+  # Kafka
+  KAFKA_BOOTSTRAP_SERVERS: "kafka:9092"
+
+  # Redis
+  REDIS_URL: "redis://redis:6379/0"
+
+  # Service URLs (внутри кластера)
+  USERS_SERVICE_URL: "http://users-service:8000"
+  ACCOUNTING_SERVICE_URL: "http://accounting-service:8000"
+  DOCUMENTS_SERVICE_URL: "http://documents-service:8000"
+  REPORTS_SERVICE_URL: "http://reports-service:8000"
+  PAYMENTS_SERVICE_URL: "http://payments-service:8000"
+  INTEGRATIONS_SERVICE_URL: "http://integrations-service:8000"

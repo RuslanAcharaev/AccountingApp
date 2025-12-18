@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: accounting
+  labels:
+    app.kubernetes.io/name: accounting-app
+    app.kubernetes.io/part-of: accounting-system

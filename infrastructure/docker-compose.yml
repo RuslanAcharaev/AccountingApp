@@ -1,0 +1,381 @@
+services:
+  # PostgreSQL - основная база данных
+  postgres:
+    image: postgres:16-alpine
+    container_name: accounting-postgres
+    environment:
+      POSTGRES_USER: accounting_user
+      POSTGRES_PASSWORD: accounting_pass
+      POSTGRES_DB: default_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U accounting_user -d default_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - accounting-network
+
+  # Redis - кеш и сессии
+  redis:
+    image: redis:7-alpine
+    container_name: accounting-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - accounting-network
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: accounting-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
+
+      # Роли процесса: брокер и контроллер в одном флаконе
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      # --- Настройки сети ---
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - accounting-network
+
+  # Users Service
+  users-service:
+    build:
+      context: ..
+      dockerfile: services/users/Dockerfile
+    container_name: accounting-users-service
+    ports:
+      - "8001:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/users_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=users-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/users/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Accounting Service
+  accounting-service:
+    build:
+      context: ..
+      dockerfile: services/accounting/Dockerfile
+    container_name: accounting-accounting-service
+    ports:
+      - "8002:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/accounting_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=accounting-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/accounting/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Documents Service
+  documents-service:
+    build:
+      context: ..
+      dockerfile: services/documents/Dockerfile
+    container_name: accounting-documents-service
+    ports:
+      - "8003:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/documents_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=documents-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/documents/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Reports Service
+  reports-service:
+    build:
+      context: ..
+      dockerfile: services/reports/Dockerfile
+    container_name: accounting-reports-service
+    ports:
+      - "8004:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/reports_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=reports-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/reports/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  reports-celery:
+    build:
+      context: ..
+      dockerfile: services/reports/Dockerfile
+    container_name: accounting-reports-celery
+    command: celery -A app.celery_app worker --loglevel=info -B
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/reports_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Payments Service
+  payments-service:
+    build:
+      context: ..
+      dockerfile: services/payments/Dockerfile
+    container_name: accounting-payments-service
+    ports:
+      - "8005:8000"
+    environment:
+      - DATABASE_URL=postgresql://accounting_user:accounting_pass@postgres:5432/payments_db
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=payments-service
+      - SERVICE_PORT=8000
+    volumes:
+      - ../services/payments/migrations:/app/migrations
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Integrations Service
+  integrations-service:
+    build:
+      context: ..
+      dockerfile: services/integrations/Dockerfile
+    container_name: accounting-integrations-service
+    ports:
+      - "8006:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SERVICE_NAME=integrations-service
+      - SERVICE_PORT=8000
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: api_gateway/Dockerfile
+    container_name: accounting-api-gateway
+    ports:
+      - "8080:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - SERVICE_NAME=api-gateway
+      - USERS_SERVICE_URL=http://users-service:8000
+      - ACCOUNTING_SERVICE_URL=http://accounting-service:8000
+      - DOCUMENTS_SERVICE_URL=http://documents-service:8000
+      - REPORTS_SERVICE_URL=http://reports-service:8000
+      - PAYMENTS_SERVICE_URL=http://payments-service:8000
+      - INTEGRATIONS_SERVICE_URL=http://integrations-service:8000
+    depends_on:
+      users-service:
+        condition: service_healthy
+      accounting-service:
+        condition: service_healthy
+      documents-service:
+        condition: service_healthy
+      reports-service:
+        condition: service_healthy
+      payments-service:
+        condition: service_healthy
+      integrations-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Loki для сбора логов
+  loki:
+    image: grafana/loki:2.9.2
+    container_name: accounting-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - accounting-network
+    restart: unless-stopped
+
+  # Grafana для визуализации
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: accounting-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin  # Поменяйте на свой
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - accounting-network
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  # Promtail для сбора логов
+  promtail:
+    image: grafana/promtail:2.9.2
+    container_name: accounting-promtail
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./promtail/promtail-config.yaml:/etc/promtail/config.yaml
+    command: -config.file=/etc/promtail/config.yaml
+    networks:
+      - accounting-network
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  kafka_data:
+  grafana-data:
+
+networks:
+  accounting-network:
+    driver: bridge
