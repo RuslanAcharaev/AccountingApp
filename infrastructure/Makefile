@@ -1,6 +1,6 @@
 # Makefile
 
-.PHONY: help up down rebuild rebuild-all test test-all test-users test-accounting test-payments test-integration
+.PHONY: help up down rebuild rebuild-all k8s-start k8s-stop k8s-build k8s-url k8s-status k8s-logs
 
 help: ## Показать справку
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -41,6 +41,7 @@ clean:
 
 
 # ============ Тестирование ============
+.PHONY: test test-all test-users test-accounting test-payments test-integration
 
 test-users: ## Юнит-тесты users сервиса
 	@echo "Running users unit tests..."
@@ -105,3 +106,52 @@ test-integration-tax-declarations: ## Интеграционные тесты: �
 
 test-all: test-unit test-integration ## Все тесты (юнит + интеграционные)
 	@echo "All tests completed!"
+
+# ==================== Kubernetes ====================
+
+.PHONY: k8s-start k8s-stop k8s-build k8s-url k8s-status k8s-logs
+
+# Запуск Minikube
+k8s-start:
+	minikube start --driver=docker --memory=6144 --cpus=4
+	minikube addons enable ingress
+
+# Остановка
+k8s-stop:
+	minikube stop
+
+# Удаление кластера
+k8s-delete:
+	minikube delete
+
+# Сборка образов
+k8s-build:
+	@echo "Switching to Minikube Docker..."
+	@eval $$(minikube docker-env)
+	docker build -t accounting/users-service:latest -f ../services/users/Dockerfile ..
+	docker build -t accounting/accounting-service:latest -f ../services/accounting/Dockerfile ..
+	docker build -t accounting/payments-service:latest -f ../services/payments/Dockerfile ..
+	docker build -t accounting/reports-service:latest -f ../services/reports/Dockerfile ..
+	docker build -t accounting/documents-service:latest -f ../services/documents/Dockerfile ..
+	docker build -t accounting/integrations-service:latest -f ../services/integrations/Dockerfile ..
+	docker build -t accounting/api-gateway:latest -f ../api_gateway/Dockerfile ..
+
+# Деплой
+k8s-deploy:
+	kubectl apply -k k8s/
+
+# Удаление деплоя
+k8s-undeploy:
+	kubectl delete -k k8s/
+
+# Статус
+k8s-status:
+	kubectl get all -n accounting
+
+# Логи всех сервисов
+k8s-logs:
+	kubectl logs -n accounting -l app.kubernetes.io/part-of=accounting-system --all-containers -f
+
+# Получить url для тестирования API
+k8s-url:
+	minikube service api-gateway -n accounting --url

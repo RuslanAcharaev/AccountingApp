@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: accounting
+
+resources:
+  # Namespace
+  - namespace.yaml
+
+  # Config & Secrets
+  - configmaps/common.yaml
+  - secrets/db-credentials.yaml
+
+  # Infrastructure
+  - infrastructure/postgres/configmap.yaml
+  - infrastructure/postgres/pvc.yaml
+  - infrastructure/postgres/statefulset.yaml
+  - infrastructure/postgres/service.yaml
+  - infrastructure/redis/deployment.yaml
+  - infrastructure/redis/service.yaml
+  - infrastructure/kafka/statefulset.yaml
+  - infrastructure/kafka/service.yaml
+
+  # Services
+  - services/users/deployment.yaml
+  - services/users/service.yaml
+  - services/api-gateway/deployment.yaml
+  - services/api-gateway/service.yaml
+
+  # Ingress
+  - ingress.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: accounting-system
+  app.kubernetes.io/managed-by: kustomize
